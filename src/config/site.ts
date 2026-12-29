@@ -4,13 +4,13 @@
  */
 const owner = {
   /** The live address, with https:// and no slash at the end. */
-  domain: "",
+  domain: "https://codaq.online",
   /** Where visitors can write to you. Shown on the site and used as reply-to. */
   contactEmail: "contact@codaq.online",
   /** The address emails are sent from. Its domain must be verified in Resend. */
-  senderAddress: "",
+  senderAddress: "contact@codaq.online",
   /** The person or company responsible for the data. Shown on the privacy page. */
-  legalName: "",
+  legalName: "CODAQ",
 };
 
 /**
