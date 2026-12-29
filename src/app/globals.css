@@ -1,0 +1,214 @@
+@import "tailwindcss";
+
+/* Phones held sideways. */
+@custom-variant short (@media (max-height: 30rem) and (min-width: 40rem));
+
+@theme {
+  --color-blue: #3139fb;
+  --color-deep-blue: #2404aa;
+  --color-navy: #000354;
+  --color-cream: #fffcec;
+  --color-coral: #fb3a4d;
+  --color-night: #090f0e;
+  --color-signal: #7fcbb0;
+  --color-amber: #e8b45c;
+
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+
+  --text-hero: clamp(2.75rem, 7vw, 6.5rem);
+  --text-hero--line-height: 0.98;
+  --text-hero--letter-spacing: -0.035em;
+  --text-hero--font-weight: 800;
+  --text-title: clamp(2rem, 4.5vw, 4rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.03em;
+  --text-title--font-weight: 800;
+  --text-body: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem);
+  --text-body--line-height: 1.5;
+
+  --radius-button: 10px;
+  --radius-media: clamp(20px, 2.2vw, 28px);
+  --shadow-soft: 0 1px 2px rgb(0 3 84 / 0.12), 0 6px 18px rgb(0 3 84 / 0.1);
+}
+
+@layer base {
+  html {
+    background: var(--color-cream);
+    color: var(--color-navy);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    overflow-x: clip;
+    font-weight: 450;
+  }
+  /* The menu is a modal dialog: the page behind it must not scroll. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  [id] {
+    scroll-margin-top: 5rem;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-blue));
+    outline-offset: 3px;
+  }
+  .on-dark {
+    --focus: var(--color-cream);
+  }
+  ::selection {
+    background: var(--color-coral);
+    color: var(--color-navy);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+@utility shell {
+  width: 100%;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-left: max(clamp(1.25rem, 4vw, 3.5rem), env(safe-area-inset-left));
+  padding-right: max(clamp(1.25rem, 4vw, 3.5rem), env(safe-area-inset-right));
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: var(--radius-button);
+  font-weight: 700;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  transition:
+    transform 150ms ease-out,
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+  &:active {
+    transform: translateY(0) scale(0.98);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:hover,
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+@utility link {
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.2em;
+  &:hover {
+    text-decoration-thickness: 0.14em;
+  }
+}
+
+/* Off-screen sections are not laid out while the page starts. The first scroll, touch or key
+   press (see navbar.tsx), or a #section address, lays out everything, so jumps land exactly. */
+html:not([data-awake]):not(:has(:target)) main > section + section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 70rem;
+}
+
+/* Hero entrance. Transform only on the headline, so it is painted at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .stamp-in {
+    animation: stamp-in 320ms cubic-bezier(0.3, 1.5, 0.6, 1) 480ms backwards;
+  }
+  .wave-in {
+    animation: wave-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(1.5rem);
+  }
+}
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(5deg);
+  }
+}
+@keyframes wave-in {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Quiet scroll reveals, in CSS only: without support or without JavaScript, all is visible. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry min(100%, 14rem);
+    }
+    .uncover {
+      animation: uncover linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 55%;
+    }
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+}
+@keyframes uncover {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Prototype: evidence appears step by step. Script sets data-steps; without it, all is shown. */
+[data-steps] .step {
+  transition:
+    opacity 450ms ease-out,
+    transform 450ms ease-out;
+  transition-delay: calc(var(--i) * 700ms);
+}
+[data-steps="waiting"] .step {
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition: none;
+}
+
+/* Frequently asked questions: native details, own marker. */
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-mark {
+  transform: rotate(45deg);
+}

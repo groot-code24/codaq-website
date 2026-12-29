@@ -1,0 +1,184 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const sizes = [
+  [320, 568], [360, 640], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [844, 390],
+] as const;
+const pages = ["/", "/privacy", "/credits", "/confirm?token=x", "/unsubscribe?token=x"] as const;
+
+async function scrollThrough(page: Page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  const step = page.viewportSize()!.height;
+  for (let y = 0; y <= height; y += step) {
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+    await page.waitForTimeout(60);
+  }
+}
+
+for (const [width, height] of sizes) {
+  test(`${width}x${height}: nothing sticks out, targets are big enough, first screen is complete`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const path of pages) {
+      await page.goto(path);
+      await scrollThrough(page);
+      const report = await page.evaluate(() => {
+        const wide = document.documentElement.clientWidth;
+        const shown = (el: Element) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && box.height > 1 && !el.closest("[aria-hidden=true], dialog:not([open]), .sr-only");
+        };
+        const name = (el: Element) => `${el.tagName} ${(el.textContent ?? "").trim().slice(0, 40)}`;
+        const text = [...document.querySelectorAll("h1,h2,h3,p,li,a,button,label,summary,input,select")].filter(shown);
+        return {
+          scrollable: document.documentElement.scrollWidth - wide,
+          bodyWide: document.body.scrollWidth - wide,
+          outside: text.filter((el) => {
+            const box = el.getBoundingClientRect();
+            return !(el.textContent ?? "").includes("Skip to") && (box.left < -1 || box.right > wide + 1);
+          }).map(name),
+          cutOff: text.filter((el) => el.tagName !== "SELECT" && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== "inline").map(name),
+          small: [...document.querySelectorAll("a,button,input,select,summary")].filter(shown)
+            .filter((el) => getComputedStyle(el).display !== "inline")
+            .filter((el) => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().width < 44).map(name),
+          smallInputs: [...document.querySelectorAll("input:not([type=hidden]),select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(name),
+        };
+      });
+      expect(report, path).toEqual({ scrollable: 0, bodyWide: 0, outside: [], cutOff: [], small: [], smallInputs: [] });
+    }
+    {
+      await page.goto("/");
+      const hero = page.locator("section").first();
+      for (const item of [hero.getByRole("heading", { level: 1 }), hero.getByText("CODAQ is building AI"), hero.getByText("Early research"), hero.getByRole("link", { name: "Join the waitlist" })]) {
+        await expect(item.first()).toBeInViewport({ ratio: 1 });
+      }
+    }
+    // The tilted stamp must not cover any other words or buttons.
+    await page.goto("/");
+    await page.waitForTimeout(900);
+    const covered = await page.evaluate(() => {
+      const stamp = document.querySelector(".stamp-in")!.getBoundingClientRect();
+      const hero = document.querySelector("section")!;
+      const range = document.createRange();
+      return [...hero.querySelectorAll("h1, p:not(.stamp-in), a")].filter((el) => {
+        range.selectNodeContents(el);
+        return [...range.getClientRects()].some((box) => {
+          // Letters are shorter than their line, so ignore the edge of each line box.
+          const slack = box.height * 0.2;
+          return box.left < stamp.right && box.right > stamp.left && box.top + slack < stamp.bottom && box.bottom - slack > stamp.top;
+        });
+      }).map((el) => el.textContent);
+    });
+    expect(covered).toEqual([]);
+  });
+}
+
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  for (const path of [...pages, "/404-please"]) {
+    test(`axe ${width}: ${path}`, async ({ page, quietConsole }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(path);
+      if (path === "/404-please") quietConsole.length = 0; // the browser reports the 404 itself
+      await scrollThrough(page);
+      for (const summary of await page.locator("summary").all()) await summary.click();
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+      expect(violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
+}
+
+test("axe: form errors and the open menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#waitlist");
+  await page.getByRole("form").getByRole("button").click();
+  await expect(page.getByText("Enter your email address.")).toBeVisible();
+  const check = async () => (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id);
+  expect(await check()).toEqual([]);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  expect(await check()).toEqual([]);
+});
+
+test("clips load only when near, play while visible, and can be paused", async ({ page }) => {
+  const clips: string[] = [];
+  page.on("request", (r) => r.url().includes("/clips/") && clips.push(r.url()));
+  await page.goto("/");
+  await page.waitForTimeout(500);
+  expect(clips).toEqual([]);
+  await page.locator("#prototype").scrollIntoViewIfNeeded();
+  const video = page.locator("#prototype video");
+  const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused);
+  await expect.poll(paused).toBe(false);
+  await page.locator("#prototype").getByRole("button", { name: "Pause video" }).click();
+  await expect.poll(paused).toBe(true);
+  await page.locator("#prototype").getByRole("button", { name: "Turn sound on" }).click();
+  expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+  expect(clips.some((c) => c.includes("cows"))).toBe(false);
+});
+
+test("reduced motion: no autoplay, nothing hidden", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.locator("#prototype video").or(page.locator("#prototype")).first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  expect(await page.locator("#prototype video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  expect(await page.evaluate(() => [...document.querySelectorAll("main *")].filter((el) => el.tagName !== "VIDEO" && getComputedStyle(el).opacity === "0").length)).toBe(0);
+  expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+});
+
+test("evidence appears step by step and ends complete", async ({ page }) => {
+  await page.goto("/");
+  const answer = page.getByText("Not sure what this means.");
+  const opacity = () => answer.evaluate((el) => Number(getComputedStyle(el.closest("li")!).opacity));
+  await expect.poll(opacity).toBe(0);
+  await answer.scrollIntoViewIfNeeded();
+  await expect.poll(opacity, { timeout: 5000 }).toBe(1);
+  for (const text of ["Dog found in 10 of 12 frames", "Dog sound heard: bark 0.58", "Behaviour seen: sit in 6 frames, stand in 2"]) {
+    await expect(page.getByText(text)).toBeVisible();
+  }
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("everything can be read, and the form gives another way", async ({ page }) => {
+    await page.goto("/");
+    for (const text of ["Not sure what this means.", "The road ahead", "Building AI for a world"]) {
+      await page.getByText(text).last().scrollIntoViewIfNeeded();
+      await expect(page.getByText(text).last()).toBeInViewport();
+    }
+    // Playwright's text search skips <noscript>, so find it by element.
+    const note = page.locator("#waitlist noscript p");
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeVisible();
+    await expect(page.getByRole("form")).toBeHidden();
+    expect(await page.locator("li.step").evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity))).toEqual(["1", "1", "1", "1"]);
+  });
+});
+
+test("search and sharing information, security headers", async ({ page, request }) => {
+  const response = await page.goto("/");
+  await expect(page).toHaveTitle("CODAQ: AI for a world where animals are better understood");
+  await expect(page.locator("link[rel=canonical]")).toHaveCount(1);
+  await expect(page.locator("meta[property='og:image:width']")).toHaveAttribute("content", "1200");
+  const headers = response!.headers();
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-powered-by"]).toBeUndefined();
+  for (const path of ["/robots.txt", "/sitemap.xml", "/icon.svg"]) expect((await request.get(path)).status(), path).toBe(200);
+  expect((await request.get("/nothing-here")).status()).toBe(404);
+});
+
+test("no forbidden claims in the words on any page", async ({ page }) => {
+  for (const path of pages) {
+    await page.goto(path);
+    const words = await page.evaluate(() => {
+      const copy = document.body.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("script, style, noscript").forEach((el) => el.remove());
+      return copy.textContent ?? "";
+    });
+    expect(words, path).not.toMatch(/breakthrough|revolutionary|decode|\baccura|world.s first|\d+\s?%/i);
+    // "translator" appears once, in the question that is answered with "No."
+    expect((words.match(/translat/gi) ?? []).length, path).toBe(path === "/" ? 1 : 0);
+  }
+});
