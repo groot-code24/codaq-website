@@ -74,6 +74,36 @@ for (const [width, height] of sizes) {
   });
 }
 
+for (const [width, height] of sizes) {
+  test(`the product at ${width}x${height}: whole, large and sharp`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/#waitlist");
+    const panel = page.locator("[data-product]");
+    await panel.scrollIntoViewIfNeeded();
+    const pictures = panel.getByRole("img");
+    await expect(pictures).toHaveCount(2);
+    await expect.poll(() => pictures.evaluateAll((all) => all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    const report = await panel.evaluate((el) => {
+      const frame = el.getBoundingClientRect();
+      return {
+        width: frame.width,
+        height: frame.height,
+        pictures: [...el.querySelectorAll("img")].map((img) => {
+          const box = img.getBoundingClientRect();
+          return {
+            inside: box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom,
+            stretched: Math.abs(box.width / box.height / (Number(img.getAttribute("width")) / Number(img.getAttribute("height"))) - 1) > 0.01,
+            sharp: img.naturalWidth >= box.width * 0.98,
+          };
+        }),
+      };
+    });
+    expect(report.pictures).toEqual([0, 1].map(() => ({ inside: true, stretched: false, sharp: true })));
+    expect(report.height, "fits under the menu bar").toBeLessThanOrEqual(height - 64);
+    expect(report.width, "is not small").toBeGreaterThanOrEqual(Math.min(width * 0.42, (height - 80) * 1.08, 560));
+  });
+}
+
 // When Cloudflare wants a click, its box shows: at least 300px wide when flexible, 150px when compact.
 for (const width of [280, 320, 360, 390, 768, 1440]) {
   test(`the spam check box fits inside the form at ${width}px`, async ({ page }) => {
