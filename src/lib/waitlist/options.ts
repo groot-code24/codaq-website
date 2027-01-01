@@ -10,8 +10,12 @@ export const roles = {
 export type Role = keyof typeof roles;
 
 /** Change this whenever the consent wording beside the form changes. */
-export const consentVersion = "2026-12-29";
-export const consentText = "Only CODAQ updates. Leave any time.";
+export const consentVersion = "2027-01-01";
+export const consentText =
+  "By joining, you agree to get the CODAQ newsletter and product offers by email. Leave any time.";
+
+/** The list in Resend that newsletters and offers go to. Renaming it here starts a new, empty list. */
+export const newsletterSegment = "CODAQ waitlist";
 
 export type SignupResult =
   | { status: "success" }

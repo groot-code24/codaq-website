@@ -28,7 +28,7 @@ describe("tokens", () => {
 describe("environment", () => {
   afterEach(() => vi.restoreAllMocks());
   const full = {
-    SUPABASE_URL: "http://x", SUPABASE_SECRET_KEY: "hidden-value", RESEND_API_KEY: "a",
+    DATABASE_URL: "postgresql://hidden-value", RESEND_API_KEY: "a",
     TURNSTILE_SECRET_KEY: "a", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "a", WAITLIST_SECRET: secret,
   };
   it("accepts a full set", () => expect(readEnv(full)).toEqual(full));

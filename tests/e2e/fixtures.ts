@@ -51,11 +51,15 @@ export const mailTo = async (to: string) => (await (await fetch(`${services}/ema
 export const record = async (email: string) =>
   ((await (await fetch(`${services}/record?email=${email}`)).json()) as { status: string; role: string | null; token_hash: string | null }[])[0];
 
+export const contact = async (email: string) =>
+  (await (await fetch(`${services}/contact?email=${email}`)).json()) as { unsubscribed: boolean; segments: string[] } | null;
+export const makeOlder = (email: string) => fetch(`${services}/age?email=${email}`);
+
 export async function join(page: Page, email: string, role?: string) {
   await page.goto("/#waitlist");
   const form = page.getByRole("form", { name: "Join the waitlist" });
   await form.getByLabel("Email").fill(email);
-  if (role) await form.getByLabel(/I am a/).selectOption({ label: role });
+  if (role) await form.getByText(role, { exact: true }).click();
   await form.getByRole("button", { name: "Join the waitlist" }).click();
   return form;
 }

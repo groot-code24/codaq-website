@@ -1,6 +1,6 @@
 # CODAQ website
 
-The CODAQ landing page and waitlist. Next.js 16, React 19, Tailwind CSS 4, Motion, Zod, Supabase, Resend, Cloudflare Turnstile.
+The CODAQ landing page and waitlist. Next.js 16, React 19, Tailwind CSS 4, Motion, Zod, Neon, Resend, Cloudflare Turnstile.
 
 ## Run it on your computer
 
@@ -13,38 +13,51 @@ npm run dev
 
 Open http://localhost:3000. The page works without any keys. The form then says that sign-up isn't switched on yet.
 
-## Before the first real build
+## Switch the waitlist on
 
-**1. Owner values.** Fill in all four in `src/config/site.ts`: domain, contact email, sender address, legal name. `npm run build` stops with a clear message until they are there. For a local test build use `npm run build:preview`, then `npm run start:preview`.
+You only fill in secrets. The code makes the database tables and the newsletter list itself.
 
-**2. Supabase** (saves the waitlist)
-1. Create a project. Choose a region near your visitors, and add that region to the privacy page if your lawyer asks for it.
-2. Open the SQL editor. Run `supabase/migrations/0001_waitlist.sql`, then `0002_hourly_cleanup.sql`.
-3. In Project settings > API, copy the project URL and the **secret** key into `SUPABASE_URL` and `SUPABASE_SECRET_KEY`.
+Copy `.env.example` to `.env` and fill in:
 
-**3. Resend** (sends the emails)
-1. Add your sending domain and create the DNS records it shows. Wait until it says verified.
-2. Create an API key with sending access only. Put it in `RESEND_API_KEY`.
-3. Keep click and open tracking off for the domain. Click tracking rewrites the private links.
+| Name | Where to get it |
+|---|---|
+| `DATABASE_URL` | [Neon](https://console.neon.tech) > your project > Connect > connection string |
+| `RESEND_API_KEY` | [Resend](https://resend.com) > API keys, with **Full access**. Also add the domain `codaq.space` under Domains, and the DNS records it shows |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | [Cloudflare](https://dash.cloudflare.com) > Turnstile > add a widget in Managed mode for `codaq.space` (and `localhost` for local tests) |
+| `WAITLIST_SECRET` | Leave it empty: the next step makes one. Changing it later breaks unsubscribe links in emails already sent |
 
-**4. Cloudflare Turnstile** (keeps bots out)
-1. Create a widget in Managed mode. Add your domain, and `localhost` if you want to test locally.
-2. Copy the site key to `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret key to `TURNSTILE_SECRET_KEY`.
+Then run:
 
-**5. Waitlist secret.** Make one with the command in `.env.example`. If you change it later, unsubscribe links in emails already sent stop working.
+```
+npm run setup
+```
 
-For local work, copy `.env.example` to `.env.local` and fill it in. That file is ignored by git.
+It makes the tables, checks every secret, and says what still needs fixing. You can run it as often as you like. `.env` is ignored by git.
+
+Keep click and open tracking off for the domain in Resend: click tracking rewrites the private links.
 
 ## Put it online (Vercel)
 
-1. Import the repository and set **Root directory** to `website`.
-2. Add the six variables from `.env.example` for Production. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is read while building, so build again after changing it.
-3. Add your domain, then deploy.
-4. Sign up with your own address. Confirm it, sign up again, then unsubscribe.
+1. Import the repository.
+2. Add the same five names under Settings > Environment Variables, for Production. If you add Neon under Storage instead, Vercel fills in `DATABASE_URL` by itself.
+3. Deploy. Every deployment makes missing tables first. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is read while building, so deploy again after changing it.
+4. Sign up with your own address, confirm it, then unsubscribe.
 
-Leave the secrets out of preview deployments, or give them a separate Supabase project. Set `CODAQ_PREVIEW_ORIGIN` there to the preview address if the owner values are not filled in.
+Leave the secrets out of preview deployments, or give them a separate Neon branch. Set `CRON_SECRET` (any long random text) if you want only Vercel to be able to start the daily job; without it, calling it does no harm.
 
-Run it on Vercel only as it is. The limit per IP trusts the address headers that Vercel sets; behind another host, change `visitorIp` in `src/lib/waitlist/actions.ts`.
+The domain, contact address, sender address and legal name are in `src/config/site.ts`.
+
+Run it on Vercel only as it is. The limit per IP trusts the address headers that Vercel sets; behind another host, change `visitorIp` in `src/lib/waitlist/actions.ts`, and call `/api/cron` once a day.
+
+## Send a newsletter or an offer
+
+Everyone who confirms is added to the list **CODAQ waitlist** in Resend.
+
+1. Resend > Broadcasts > Create. Choose the segment **CODAQ waitlist**.
+2. Write it, and keep Resend's unsubscribe link in the footer.
+3. Send yourself a test, then send.
+
+Someone who unsubscribes there gets no more newsletters but keeps their place in the presale. The link in our own emails deletes everything. To see every booking, open the table `waitlist` in Neon: `status` is `confirmed` for real bookings.
 
 ## Checks
 
@@ -52,20 +65,22 @@ Run it on Vercel only as it is. The limit per IP trusts the address headers that
 |---|---|
 | `npm run typecheck` | TypeScript, strict |
 | `npm run lint` | ESLint |
-| `npm test` | Unit tests. The SQL migration runs in a real Postgres in memory (PGlite) |
+| `npm test` | Unit tests. The SQL migrations run in a real Postgres in memory (PGlite) |
 | `npm run test:e2e` | Builds, then tests the site in Chrome. Add `-- --no-build` to reuse the last build |
 | `npm run lighthouse -- http://localhost:3000/` | Mobile Lighthouse against a running production build, three times |
 
-The browser tests use the Chrome on your computer. They replace Supabase, Resend and Cloudflare with local stand-ins, so they never send an email.
+The browser tests use the Chrome on your computer. They replace Neon, Resend and Cloudflare with local stand-ins, so they never send an email.
 
 ## How the waitlist works
 
 1. The form is checked in the browser and again on the server with the same Zod schema, then by Turnstile.
-2. `waitlist_begin` counts attempts (3 an hour per address, 10 an hour per IP) and saves the address as pending, in one transaction. Only keyed hashes of the IP and address are kept with attempts, for under 24 hours.
+2. `waitlist_begin` counts attempts (3 an hour per address, 10 an hour per IP) and saves the address as pending, in one transaction. Only keyed hashes of the IP and address are kept with attempts, for an hour or until the next daily clean-up.
 3. Resend sends a link that works once, for 48 hours. Only the hash of its token is stored.
 4. The link opens a page with a button. Nothing changes until it is pressed.
-5. New and existing addresses see the same message. A confirmed address gets a "you're already on the list" email.
-6. Every email has a signed unsubscribe link. One press deletes the record.
+5. After that, the visitor gets a "your place is booked" email and joins the newsletter list in Resend.
+6. New and existing addresses see the same message. A confirmed address gets a "you're already on the list" email.
+7. Every one of these emails has a signed unsubscribe link. One press deletes the record and the contact in Resend.
+8. `/api/cron` runs once a day (`vercel.json`). It repeats step 5 where it failed, and deletes what is too old.
 
 Sign-ups never confirmed are deleted 30 days after their link expires.
 
@@ -73,6 +88,8 @@ Sign-ups never confirmed are deleted 30 days after their link expires.
 
 - `src/config/site.ts`: owner values, page title and description
 - `src/components/sections/`: one file for each part of the landing page
+- `db/migrations/`: the database. Add a new numbered file for a change; never edit one that has run
+- `public/clips/film-wide.mp4`, `film-tall.mp4`, `film.vtt`: the film for wide screens and for phones, and its captions
 - `src/data/shiba_walk.json`: the saved prototype output. The demo reads its values from here
 - `src/data/credits.ts`: every image and clip, with its licence. Update it when you change a picture
 - `src/lib/wave.ts`: every sound wave on the site

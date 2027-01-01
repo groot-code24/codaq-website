@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "node scripts/preview.mjs dev",
-    "build": "next build",
+    "setup": "node scripts/setup.mjs",
+    "build": "node scripts/setup.mjs --build && next build",
     "start": "next start",
     "build:preview": "node scripts/preview.mjs build",
     "start:preview": "node scripts/preview.mjs start",
@@ -19,7 +20,7 @@
     "lighthouse": "node scripts/lighthouse.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.121.0",
+    "@neondatabase/serverless": "^1.2.2",
     "motion": "^15.0.3",
     "next": "^16.5.3",
     "react": "^19.3.1",

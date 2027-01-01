@@ -1,5 +1,5 @@
-import { bareAppPort } from "../support/env.mjs";
-import { address, expect, join, linkIn, mailTo, record, stubTurnstile, success, test } from "./fixtures";
+import { bareAppPort, secrets } from "../support/env.mjs";
+import { address, contact, expect, join, linkIn, mailTo, makeOlder, record, stubTurnstile, success, test } from "./fixtures";
 
 test("sign up, confirm with one press, then unsubscribe with one press", async ({ page }) => {
   const email = address("Ana");
@@ -22,6 +22,13 @@ test("sign up, confirm with one press, then unsubscribe with one press", async (
   await expect(page.getByRole("heading", { name: "You’re on the list." })).toBeFocused();
   expect((await record(email.toLowerCase()))!.status).toBe("confirmed");
 
+  // The booking email and the newsletter list follow by themselves.
+  await expect.poll(async () => (await mailTo(email.toLowerCase())).map((m) => m.subject)).toEqual([
+    "Confirm your place on the CODAQ waitlist",
+    "Your place in the CODAQ presale is booked",
+  ]);
+  await expect.poll(() => contact(email.toLowerCase())).toEqual({ unsubscribed: false, segments: ["CODAQ waitlist"] });
+
   // The link works once.
   await page.goto(confirmPath);
   await page.getByRole("button", { name: "Confirm my place" }).click();
@@ -32,6 +39,42 @@ test("sign up, confirm with one press, then unsubscribe with one press", async (
   await page.getByRole("button", { name: "Leave and delete my details" }).click();
   await expect(page.getByRole("heading", { name: "You’ve left the list." })).toBeVisible();
   expect(await record(email.toLowerCase())).toBeUndefined();
+  expect(await contact(email.toLowerCase())).toBeNull();
+});
+
+test("the daily job repeats a newsletter sign-up that failed, and is closed to strangers", async ({ page, request }) => {
+  const email = address("listdown");
+  await join(page, email);
+  await expect(success(page)).toBeVisible();
+  await page.goto(linkIn((await mailTo(email))[0]!, "confirm"));
+  await page.getByRole("button", { name: "Confirm my place" }).click();
+  await expect(page.getByRole("heading", { name: "You’re on the list." })).toBeVisible();
+  await expect.poll(async () => (await mailTo(email)).length).toBe(2);
+  await page.waitForTimeout(300);
+  expect(await contact(email)).toBeNull();
+
+  await makeOlder(email);
+  expect((await request.get("/api/cron")).status()).toBe(401);
+  const run = () => request.get("/api/cron", { headers: { authorization: `Bearer ${secrets.CRON_SECRET}` } });
+  expect((await run()).status()).toBe(200);
+  expect(await contact(email)).toEqual({ unsubscribed: false, segments: ["CODAQ waitlist"] });
+  await run();
+  expect(await mailTo(email)).toHaveLength(2);
+});
+
+test("use another address: back to an empty form that works", async ({ page }) => {
+  const wrong = address("wrong");
+  await join(page, wrong);
+  await expect(page.locator("#waitlist").getByText(wrong)).toBeVisible();
+  await page.getByRole("button", { name: "Use another address" }).click();
+  const form = page.getByRole("form", { name: "Join the waitlist" });
+  await expect(form.getByLabel("Email")).toBeFocused();
+  await expect(form.getByLabel("Email")).toHaveValue("");
+  const right = address("right");
+  await form.getByLabel("Email").fill(right);
+  await form.getByRole("button").click();
+  await expect(success(page)).toBeVisible();
+  expect(await record(right)).toBeDefined();
 });
 
 test("a confirmed address sees exactly the same message, and gets a different email", async ({ page }) => {
@@ -46,7 +89,7 @@ test("a confirmed address sees exactly the same message, and gets a different em
   await join(page, email);
   await expect(success(page)).toBeVisible();
   expect(await page.locator("#waitlist").innerText()).toBe(first);
-  expect((await mailTo(email))[1]!.subject).toBe("You’re already on the CODAQ waitlist");
+  await expect.poll(async () => (await mailTo(email)).map((m) => m.subject)).toContain("You’re already on the CODAQ waitlist");
   expect((await record(email))!.status).toBe("confirmed");
 });
 
@@ -96,7 +139,7 @@ for (const [what, prefix] of [["the database fails", "dbdown"], ["the email is r
     await expect(form.getByText("you’re not on the list yet")).toBeVisible();
     await expect(success(page)).toHaveCount(0);
     await expect(form.getByLabel("Email")).toHaveValue(email);
-    await expect(form.getByLabel(/I am a/)).toHaveValue("owner");
+    await expect(form.getByRole("radio", { name: "Dog owner" })).toBeChecked();
     const good = address();
     await form.getByLabel("Email").fill(good);
     await form.getByRole("button").click();

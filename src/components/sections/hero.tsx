@@ -26,8 +26,8 @@ export function Hero() {
           <a href="#waitlist" className="btn bg-cream text-navy">
             Join the waitlist
           </a>
-          <a href="#prototype" className="btn bg-deep-blue text-cream">
-            See the prototype
+          <a href="#film" className="btn bg-deep-blue text-cream">
+            Watch the film
           </a>
         </div>
       </div>

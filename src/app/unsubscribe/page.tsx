@@ -22,7 +22,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
         messages={{
           idle: {
             title: "Leave the waitlist?",
-            text: "Press the button and we’ll delete your email address and everything saved with it.",
+            text: "Press the button and we’ll delete your email address and your place in the presale. You’ll get no more emails from us.",
           },
           done: {
             title: "You’ve left the list.",

@@ -26,13 +26,31 @@ export function confirmationEmail(token: string, unsubscribe: string): Email {
   const url = `${site.domain}/confirm?token=${token}`;
   const unsubscribeUrl = `${site.domain}/unsubscribe?token=${unsubscribe}`;
   const lines = [
-    "Thank you for wanting to help us learn to listen. Press the button, then confirm on the page that opens.",
-    "The link works once, for 48 hours. If you did not ask for this, you can ignore this email.",
+    "Press the button, then confirm on the page that opens. That books your place in the presale of the CODAQ collar. You pay nothing now.",
+    "You will also get our newsletter and product offers by email. You can leave any time.",
+    "The link works once, for 48 hours. If you did not ask for this, ignore this email and you will hear nothing more.",
   ];
   return {
     subject: "Confirm your place on the CODAQ waitlist",
-    html: layout("One press and you’re on the list.", lines, { label: "Confirm my place", url }, unsubscribeUrl),
-    text: `One press and you're on the list.\n\n${lines[0]}\n\nConfirm my place: ${url}\n\n${lines[1]}\n\nSent by ${site.legalName}.\nUnsubscribe and delete my details: ${unsubscribeUrl}\n`,
+    html: layout("One press books your place.", lines, { label: "Confirm my place", url }, unsubscribeUrl),
+    text: `One press books your place.\n\n${lines[0]}\n\nConfirm my place: ${url}\n\n${lines[1]}\n\n${lines[2]}\n\nSent by ${site.legalName}.\nUnsubscribe and delete my details: ${unsubscribeUrl}\n`,
+    unsubscribeUrl,
+  };
+}
+
+/** Sent once, right after confirming. */
+export function welcomeEmail(unsubscribe: string): Email {
+  const url = `${site.domain}/#film`;
+  const unsubscribeUrl = `${site.domain}/unsubscribe?token=${unsubscribe}`;
+  const lines = [
+    "Thank you for joining. This email is your confirmation: you have a place in the presale of the CODAQ collar.",
+    "The collar is still in development, so there is no date or price yet. We will write to you when the presale opens. You have paid nothing, and you do not have to buy.",
+    "Until then you will get our newsletter, and product offers when we have them.",
+  ];
+  return {
+    subject: "Your place in the CODAQ presale is booked",
+    html: layout("Your place is booked.", lines, { label: "Watch the film", url }, unsubscribeUrl),
+    text: `Your place is booked.\n\n${lines.join("\n\n")}\n\nWatch the film: ${url}\n\nSent by ${site.legalName}.\nUnsubscribe and delete my details: ${unsubscribeUrl}\n`,
     unsubscribeUrl,
   };
 }
@@ -41,8 +59,8 @@ export function confirmationEmail(token: string, unsubscribe: string): Email {
 export function alreadyConfirmedEmail(unsubscribe: string): Email {
   const unsubscribeUrl = `${site.domain}/unsubscribe?token=${unsubscribe}`;
   const lines = [
-    "Someone, probably you, just entered this address on our waitlist. It is already confirmed, so there is nothing to do.",
-    "We’ll write when there is something to try.",
+    "Someone, probably you, just entered this address on our waitlist. Your place in the presale is already booked, so there is nothing to do.",
+    "Not getting our newsletter? Leave with the link below, then join again.",
   ];
   return {
     subject: "You’re already on the CODAQ waitlist",

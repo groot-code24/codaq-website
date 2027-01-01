@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { readEnv } from "./env";
 import type { SignupResult } from "./options";
 import { confirmPlace, leaveList, signUp, type LinkResult } from "./service";
@@ -30,7 +31,7 @@ export async function joinWaitlist(form: FormData): Promise<SignupResult> {
 
 export async function pressConfirm(_: LinkResult, form: FormData): Promise<LinkResult> {
   const env = readEnv();
-  return env ? confirmPlace(form.get("token"), connect(env)) : "error";
+  return env ? confirmPlace(form.get("token"), connect(env), after) : "error";
 }
 
 export async function pressUnsubscribe(_: LinkResult, form: FormData): Promise<LinkResult> {

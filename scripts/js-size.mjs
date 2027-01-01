@@ -10,7 +10,7 @@ for (const file of files) {
   const text = await (await fetch(new URL(file, url))).text();
   const size = gzipSync(text).length / 1024;
   total += size;
-  const marks = ["react-dom", "ZodError", "safeParse", "turnstile", "visualElement", "MotionValue", "useSpring", "__next_error__", "supabase"].filter((m) => text.includes(m));
+  const marks = ["react-dom", "ZodError", "safeParse", "turnstile", "visualElement", "MotionValue", "useSpring", "__next_error__", "neon"].filter((m) => text.includes(m));
   console.log(size.toFixed(1).padStart(7), "KB", file.split("/").pop().slice(0, 40), marks.join(" "));
 }
 console.log(total.toFixed(1).padStart(7), "KB total");

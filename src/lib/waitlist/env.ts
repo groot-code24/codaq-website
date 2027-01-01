@@ -1,8 +1,7 @@
 import "server-only";
 
 const names = [
-  "SUPABASE_URL",
-  "SUPABASE_SECRET_KEY",
+  "DATABASE_URL",
   "RESEND_API_KEY",
   "TURNSTILE_SECRET_KEY",
   "NEXT_PUBLIC_TURNSTILE_SITE_KEY",

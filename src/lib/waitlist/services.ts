@@ -1,9 +1,10 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { Resend } from "resend";
 import * as z from "zod/mini";
 import { site } from "@/config/site";
 import type { WaitlistEnv } from "./env";
+import { newsletterSegment } from "./options";
 import type { WaitlistServices } from "./service";
 
 const timeoutMs = 8000;
@@ -21,18 +22,53 @@ const beginRows = z.array(
     z.object({ outcome: z.enum(["pending", "already_confirmed"]), entry_id: z.string() }),
   ]),
 );
+const confirmRows = z.array(z.object({ entry_id: z.string(), entry_email: z.string() }));
+const findRows = z.array(z.object({ entry_email: z.string(), on_newsletter: z.boolean() }));
+const unfinishedRows = z.array(
+  z.object({ entry_id: z.string(), entry_email: z.string(), welcomed: z.boolean(), on_newsletter: z.boolean() }),
+);
 
-/** Supabase, Resend and Cloudflare Turnstile. */
-export function connect(env: WaitlistEnv): WaitlistServices {
-  const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }) },
+/** Waits for Resend, with a time limit. An answer that is not a clear yes is an error. */
+async function answer<T>(what: string, asked: Promise<{ data: T | null; error: { name: string } | null }>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ServiceError(`resend ${what} timeout`)), timeoutMs);
   });
-  const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
-    const { data, error } = await db.rpc(name, args);
-    if (error) throw new ServiceError(`database ${error.code || "unreachable"}`);
+  try {
+    const { data, error } = await Promise.race([asked, timeout]);
+    if (error || !data) throw new ServiceError(`resend ${what} ${error?.name ?? "gave nothing"}`);
     return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Neon, Resend and Cloudflare Turnstile. */
+export function connect(env: WaitlistEnv): WaitlistServices {
+  const resend = new Resend(env.RESEND_API_KEY);
+  let sql: NeonQueryFunction<false, false> | undefined;
+
+  const call = async (text: string, values: unknown[] = []): Promise<unknown> => {
+    try {
+      sql ??= neon(env.DATABASE_URL);
+      return await sql.query(text, values, {
+        fetchOptions: { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" },
+      });
+    } catch (error) {
+      // Neon's own message can hold an address or the connection string, so only the code goes on.
+      const code = (error as { code?: unknown } | null)?.code;
+      throw new ServiceError(`database ${typeof code === "string" ? code : "unreachable"}`);
+    }
   };
+
+  /** The newsletter list in Resend. Made the first time it is needed. */
+  let segment: Promise<string> | undefined;
+  const segmentId = () =>
+    (segment ??= (async () => {
+      const { data } = await answer("segments", resend.segments.list({ limit: 100 }));
+      const found = data.find(({ name }) => name === newsletterSegment);
+      return (found ?? (await answer("segment", resend.segments.create({ name: newsletterSegment })))).id;
+    })());
 
   return {
     secret: env.WAITLIST_SECRET,
@@ -51,42 +87,86 @@ export function connect(env: WaitlistEnv): WaitlistServices {
     },
 
     async begin(input) {
-      const data = await call("waitlist_begin", {
-        p_email: input.email,
-        p_role: input.role,
-        p_token_hash: input.tokenHash,
-        p_consent_version: input.consentVersion,
-        p_email_key: input.emailKey,
-        p_ip_key: input.ipKey,
-      });
+      const data = await call("select * from public.waitlist_begin($1, $2, $3, $4, $5, $6)", [
+        input.email,
+        input.role,
+        input.tokenHash,
+        input.consentVersion,
+        input.emailKey,
+        input.ipKey,
+      ]);
       const row = beginRows.parse(data)[0];
       if (!row) throw new ServiceError("database returned nothing");
       return row.outcome === "limited" ? { outcome: "limited" } : { outcome: row.outcome, id: row.entry_id };
     },
 
     async confirm(tokenHash) {
-      return z.boolean().parse(await call("waitlist_confirm", { p_token_hash: tokenHash }));
+      const row = confirmRows.parse(await call("select * from public.waitlist_confirm($1)", [tokenHash]))[0];
+      return row ? { id: row.entry_id, email: row.entry_email } : null;
+    },
+
+    async find(id) {
+      const row = findRows.parse(await call("select * from public.waitlist_find($1)", [id]))[0];
+      return row ? { email: row.entry_email, onNewsletter: row.on_newsletter } : null;
+    },
+
+    async unfinished(limit) {
+      const rows = unfinishedRows.parse(await call("select * from public.waitlist_unfinished($1)", [limit]));
+      return rows.map((row) => ({
+        id: row.entry_id,
+        email: row.entry_email,
+        welcomed: row.welcomed,
+        onNewsletter: row.on_newsletter,
+      }));
+    },
+
+    async mark(id, step) {
+      await call("select public.waitlist_mark($1, $2)", [id, step]);
     },
 
     async remove(id) {
-      await call("waitlist_remove", { p_id: id });
+      await call("select public.waitlist_remove($1)", [id]);
     },
 
-    async send(to, email) {
-      const sending = new Resend(env.RESEND_API_KEY).emails.send({
-        from: `CODAQ <${site.senderAddress}>`,
-        to,
-        replyTo: site.contactEmail,
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-        headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` },
-      });
-      const timeout = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new ServiceError("resend timeout")), timeoutMs).unref();
-      });
-      const { data, error } = await Promise.race([sending, timeout]);
-      if (error || !data?.id) throw new ServiceError(`resend ${error?.name ?? "gave no id"}`);
+    async cleanUp() {
+      await call("select public.waitlist_cleanup()");
+    },
+
+    async send(to, email, onceKey) {
+      await answer(
+        "email",
+        resend.emails.send(
+          {
+            from: `CODAQ <${site.senderAddress}>`,
+            to,
+            replyTo: site.contactEmail,
+            subject: email.subject,
+            html: email.html,
+            text: email.text,
+            headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` },
+          },
+          onceKey ? { idempotencyKey: onceKey } : undefined,
+        ),
+      );
+    },
+
+    async subscribe(email) {
+      const id = await segmentId();
+      try {
+        await answer("contact", resend.contacts.create({ email, unsubscribed: false, segments: [{ id }] }));
+      } catch {
+        // Resend may know the address already, from an earlier sign-up or another list.
+        await answer("contact update", resend.contacts.update({ email, unsubscribed: false }));
+        await answer("contact segment", resend.contacts.segments.add({ email, segmentId: id }));
+      }
+    },
+
+    async unsubscribe(email) {
+      try {
+        await answer("contact removal", resend.contacts.remove({ email }));
+      } catch (error) {
+        if (!(error instanceof ServiceError && error.name.endsWith("not_found"))) throw error;
+      }
     },
   };
 }

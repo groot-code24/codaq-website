@@ -2,6 +2,8 @@
 
 /* Phones held sideways. */
 @custom-variant short (@media (max-height: 30rem) and (min-width: 40rem));
+/* Everything but a phone held upright. The same rule picks the film version in film.tsx. */
+@custom-variant wide (@media (min-width: 48rem) or (orientation: landscape));
 
 @theme {
   --color-blue: #3139fb;

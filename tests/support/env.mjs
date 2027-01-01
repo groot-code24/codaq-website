@@ -10,9 +10,9 @@ export const appEnv = {
 };
 
 export const secrets = {
-  SUPABASE_URL: `http://127.0.0.1:${servicesPort}`,
-  SUPABASE_SECRET_KEY: "test-supabase-key",
+  DATABASE_URL: "postgresql://tester:test-password@db.neon.test/codaq",
   RESEND_API_KEY: "re_test",
   TURNSTILE_SECRET_KEY: "test-turnstile-key",
   WAITLIST_SECRET: "test-secret-test-secret-test-secret",
+  CRON_SECRET: "test-cron-secret",
 };

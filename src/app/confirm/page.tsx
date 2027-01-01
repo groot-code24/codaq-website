@@ -20,10 +20,13 @@ export default async function ConfirmPage({ searchParams }: PageProps<"/confirm"
         busy="Confirming..."
         messages={{
           idle: {
-            title: "Confirm your place on the waitlist.",
-            text: "Press the button and we’ll write when there is something to try.",
+            title: "Confirm your place in the presale.",
+            text: "Press the button to book it. You’ll also get our newsletter and product offers by email. You pay nothing now.",
           },
-          done: { title: "You’re on the list.", text: "Thank you. We’ll write when there is something to try." },
+          done: {
+            title: "You’re on the list.",
+            text: "Your place in the presale is booked. A confirmation email is on its way to you.",
+          },
           bad_link: {
             title: "This link doesn’t work any more.",
             text: "Each link works once, for 48 hours. If you have already confirmed, you’re on the list. If not, join again and we’ll send a new link.",

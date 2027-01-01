@@ -8,6 +8,10 @@ const questions = [
     a: "Not yet. It is a research prototype. Join the waitlist and we’ll write when there is something to try.",
   },
   {
+    q: "What do I get when I join the waitlist?",
+    a: "A place in the presale of the collar, our newsletter and product offers, all by email. You pay nothing now, and you don’t have to buy. We have not announced a date or a price.",
+  },
+  {
     q: "Why does it say “not sure”?",
     a: "Because a wrong guess can mislead you. We would rather say so.",
   },

@@ -140,6 +140,26 @@ test("clips load only when near, play while visible, and can be paused", async (
   expect(clips.some((c) => c.includes("cows"))).toBe(false);
 });
 
+for (const [width, height, version] of [[390, 844, "tall"], [844, 390, "wide"], [1280, 800, "wide"]] as const) {
+  test(`the film at ${width}x${height}: waits for a press, then plays the ${version} version with sound`, async ({ page }) => {
+    const films: string[] = [];
+    page.on("request", (r) => r.url().includes("/clips/film") && films.push(r.url()));
+    await page.setViewportSize({ width, height });
+    await page.goto("/#film");
+    await page.waitForTimeout(500);
+    expect(films).toEqual([]);
+    const video = page.locator("#film video");
+    const box = (await page.locator("#film video").boundingBox())!;
+    if (version === "wide") expect(box.height).toBeLessThanOrEqual(height);
+    await page.getByRole("button", { name: /Play the film/ }).click();
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3);
+    const state = await video.evaluate((v: HTMLVideoElement) => ({ muted: v.muted, controls: v.controls, src: v.currentSrc, tracks: v.textTracks.length }));
+    expect(state).toMatchObject({ muted: false, controls: true, tracks: 1 });
+    expect(state.src).toContain(`film-${version}.mp4`);
+    await expect(video).toBeFocused();
+  });
+}
+
 test("reduced motion: no autoplay, nothing hidden", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

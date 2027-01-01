@@ -6,6 +6,7 @@ import { Hero } from "@/components/sections/hero";
 import { HowItWorks } from "@/components/sections/how-it-works";
 import { Prototype } from "@/components/sections/prototype";
 import { RoadAhead } from "@/components/sections/road-ahead";
+import { TheFilm } from "@/components/sections/the-film";
 import { TheGuess } from "@/components/sections/the-guess";
 import { Vision } from "@/components/sections/vision";
 import { Waitlist } from "@/components/sections/waitlist";
@@ -18,6 +19,7 @@ export default function Home() {
       <Navbar overHero />
       <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
+        <TheFilm />
         <TheGuess />
         <Vision />
         <HowItWorks />

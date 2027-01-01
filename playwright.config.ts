@@ -8,7 +8,8 @@ const preload = pathToFileURL("./tests/support/redirect-fetch.mjs").href;
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
-  workers: 6,
+  // More browsers at once is slower: each one draws the whole page without a graphics card.
+  workers: 3,
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"]],
   use: {
@@ -28,7 +29,7 @@ export default defineConfig({
     {
       command: start(bareAppPort),
       url: `http://localhost:${bareAppPort}`,
-      env: { ...appEnv, SUPABASE_URL: "", SUPABASE_SECRET_KEY: "", RESEND_API_KEY: "", TURNSTILE_SECRET_KEY: "", WAITLIST_SECRET: "" },
+      env: { ...appEnv, DATABASE_URL: "", RESEND_API_KEY: "", TURNSTILE_SECRET_KEY: "", WAITLIST_SECRET: "" },
     },
   ],
 });
