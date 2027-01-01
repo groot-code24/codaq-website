@@ -55,6 +55,7 @@ createServer(async (request, response) => {
       if (all.some(({ params }) => params?.some((p) => String(p).startsWith("dbdown")))) {
         return reply(400, { code: "XX000", message: "down" });
       }
+      if (all.some(({ params }) => params?.some((p) => String(p).startsWith("slow")))) await new Promise((r) => setTimeout(r, 1500));
       try {
         const results = await db.transaction(async (tx) => {
           const done = [];
@@ -71,7 +72,6 @@ createServer(async (request, response) => {
       const mail = await body(request);
       const to = String(mail.to);
       if (to.startsWith("maildown")) return reply(422, { statusCode: 422, name: "validation_error", message: to });
-      if (to.startsWith("slow")) await new Promise((r) => setTimeout(r, 1500));
       const once = request.headers["idempotency-key"];
       if (typeof once !== "string" || !sentOnce.has(once)) {
         if (typeof once === "string") sentOnce.add(once);
@@ -122,7 +122,7 @@ createServer(async (request, response) => {
     }
     if (path === "/test/age") {
       // Lets the daily job see a fresh sign-up as one from eleven minutes ago.
-      await db.query("update public.waitlist set confirmed_at = now() - interval '11 minutes' where email = $1", [
+      await db.query("update public.waitlist set created_at = now() - interval '11 minutes' where email = $1", [
         url.searchParams.get("email"),
       ]);
       return reply(200, {});

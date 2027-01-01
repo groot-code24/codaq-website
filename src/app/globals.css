@@ -44,7 +44,7 @@
     overflow-x: clip;
     font-weight: 450;
   }
-  /* The menu is a modal dialog: the page behind it must not scroll. */
+  /* The menu and the popup are modal dialogs: the page behind must not scroll. */
   html:has(dialog[open]) {
     overflow: hidden;
   }
@@ -213,4 +213,221 @@ summary::-webkit-details-marker {
 }
 details[open] .faq-mark {
   transform: rotate(45deg);
+}
+
+/* The waitlist popup. It slides in from below and leaves the same way. */
+/* The place of the scrollbar stays, in the colour of the backdrop, so the page does not jump sideways. */
+html:has(.popup[open]) {
+  scrollbar-gutter: stable;
+  background: #0e1283;
+}
+.popup::backdrop {
+  background: rgb(0 3 84 / 0.72);
+  backdrop-filter: blur(6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .popup,
+  .popup::backdrop {
+    opacity: 0;
+    transition:
+      opacity 220ms ease-out,
+      transform 420ms cubic-bezier(0.2, 0.9, 0.25, 1.08),
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+  .popup {
+    transform: translateY(3rem) scale(0.97);
+  }
+  .popup[open],
+  .popup[open]::backdrop {
+    opacity: 1;
+    transform: none;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .popup[open] {
+    @starting-style {
+      transform: translateY(3rem) scale(0.97);
+    }
+  }
+}
+
+/* The puppy. At rest it sits, or holds its paws together with its eyes closed. */
+.puppy-mouth-open,
+.puppy-sound,
+.puppy[data-pose="sit"] .puppy-eyes-closed,
+.puppy[data-pose="thanks"] .puppy-eyes {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .puppy-tail {
+    transform-origin: 276px 356px;
+    animation: wag 260ms ease-in-out 8 alternate;
+  }
+  .puppy-head {
+    transform-origin: 200px 226px;
+  }
+  .puppy[data-pose="sit"] .puppy-head {
+    animation: tilt 1500ms ease-in-out 700ms;
+  }
+  .puppy[data-pose="sit"] .puppy-eyes {
+    transform-origin: 200px 134px;
+    animation: blink 160ms ease-in-out 2600ms 2;
+  }
+  /* The bark starts after --bark, like the sound (see bark.ts). Three barks: 0, 0.33 and 0.93 s. */
+  .puppy[data-pose="thanks"] {
+    --bark: 350ms;
+    animation: hop 420ms cubic-bezier(0.3, 1.5, 0.6, 1);
+    .puppy-tail {
+      animation: wag 130ms ease-in-out 26 alternate;
+    }
+    .puppy-paws {
+      animation: paws 350ms cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
+    }
+    .puppy-mouth-open {
+      transform-origin: 200px 186px;
+      animation: bark-mouth 1250ms linear var(--bark);
+    }
+    .puppy-sound {
+      transform-origin: 200px 240px;
+      animation: bark-sound 1250ms linear var(--bark);
+    }
+    .puppy-eyes {
+      animation: stay 1700ms step-end;
+    }
+    .puppy-eyes-closed {
+      animation: away 1700ms step-end;
+    }
+    .puppy-head {
+      animation:
+        bark-head 1250ms linear var(--bark),
+        bow 1300ms ease-in-out 1750ms;
+    }
+  }
+  .woof {
+    animation: stamp-in 320ms cubic-bezier(0.3, 1.5, 0.6, 1) 350ms backwards;
+  }
+  .confetti {
+    animation: confetti 1500ms cubic-bezier(0.15, 0.7, 0.4, 1) 350ms both;
+  }
+}
+@keyframes wag {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+@keyframes tilt {
+  30%,
+  70% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes blink {
+  50% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes hop {
+  40% {
+    transform: translateY(-7%) scale(0.98, 1.03);
+  }
+}
+@keyframes paws {
+  from {
+    transform: translateY(60px) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes stay {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes away {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bark-mouth {
+  0%,
+  13%,
+  26%,
+  39%,
+  74%,
+  89%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  2%,
+  10%,
+  28%,
+  36%,
+  76%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bark-head {
+  0%,
+  16%,
+  26%,
+  42%,
+  74%,
+  94%,
+  100% {
+    transform: none;
+  }
+  5%,
+  31%,
+  80% {
+    transform: translateY(-12px) scale(1.03);
+  }
+}
+@keyframes bark-sound {
+  0%,
+  22%,
+  26%,
+  52%,
+  74%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0.86);
+  }
+  6%,
+  32%,
+  80% {
+    opacity: 1;
+  }
+  21%,
+  51%,
+  99% {
+    opacity: 0;
+    transform: scaleX(1.1);
+  }
+}
+@keyframes bow {
+  35%,
+  65% {
+    transform: translateY(20px) scale(1.02, 0.97);
+  }
+}
+/* Each piece flies to --x --y, turning by --r. */
+@keyframes confetti {
+  from {
+    opacity: 1;
+    transform: scale(0.2);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(var(--r));
+  }
 }

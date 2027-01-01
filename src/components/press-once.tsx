@@ -50,8 +50,8 @@ export function PressOnce({ action, token, button, busy, messages }: PressOncePr
           </button>
         </form>
       ) : (
-        <Link href={state === "bad_link" ? "/#waitlist" : "/"} className="btn mt-8 bg-blue text-cream hover:bg-deep-blue">
-          {state === "bad_link" ? "Go to the waitlist" : "Back to CODAQ"}
+        <Link href="/" className="btn mt-8 bg-blue text-cream hover:bg-deep-blue">
+          Back to CODAQ
         </Link>
       )}
     </>

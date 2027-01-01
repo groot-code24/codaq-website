@@ -1,12 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { address, expect, join, openPopup, popup, success, test } from "./fixtures";
 
 const sizes = [
   [280, 653], [320, 568], [360, 640], [390, 844], [430, 932], [600, 960], [768, 1024], [820, 1180], [1024, 768], [1280, 800],
   [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [667, 375], [844, 390],
 ] as const;
-const pages = ["/", "/privacy", "/credits", "/confirm?token=x", "/unsubscribe?token=x"] as const;
+const pages = ["/", "/privacy", "/credits", "/unsubscribe?token=x"] as const;
 
 async function scrollThrough(page: Page) {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -88,7 +88,9 @@ for (const width of [280, 320, 360, 390, 768, 1440]) {
       }),
     );
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/#waitlist");
+    await openPopup(page);
+    await expect(page.locator("#spam-box")).toBeVisible();
+    await page.waitForTimeout(500);
     const box = (await page.locator("#spam-box").boundingBox())!;
     const form = (await page.getByRole("form", { name: "Join the waitlist" }).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(form.x - 0.5);
@@ -111,14 +113,55 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   }
 }
 
-test("axe: form errors and the open menu", async ({ page }) => {
+for (const [width, height] of sizes) {
+  test(`popup at ${width}x${height}: fits, everything can be reached, also after joining`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const check = async (state: string, last: string) => {
+      const report = await popup(page).evaluate((dialog) => {
+        const frame = dialog.getBoundingClientRect();
+        const scroller = dialog.firstElementChild!;
+        const items = [...dialog.querySelectorAll("h2,p,a,button,label,legend,input:not([name=website],[type=radio])")].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && box.height > 1 && !el.closest("[aria-hidden=true], .sr-only");
+        });
+        const name = (el: Element) => `${el.tagName} ${(el.textContent ?? "").trim().slice(0, 40)}`;
+        return {
+          insideScreen: frame.left >= 0 && frame.right <= innerWidth && frame.top >= 0 && frame.bottom <= innerHeight + 0.5,
+          sideways: scroller.scrollWidth - scroller.clientWidth,
+          outside: items.filter((el) => el.getBoundingClientRect().left < frame.left || el.getBoundingClientRect().right > frame.right + 0.5).map(name),
+          small: items.filter((el) => el.matches("a,button,input") && getComputedStyle(el).display !== "inline")
+            .filter((el) => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().width < 44).map(name),
+        };
+      });
+      expect(report, state).toEqual({ insideScreen: true, sideways: 0, outside: [], small: [] });
+      const end = popup(page).getByText(last);
+      await end.scrollIntoViewIfNeeded();
+      await expect(end, state).toBeInViewport({ ratio: 0.99 });
+      await expect(popup(page).getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+    };
+    await openPopup(page);
+    await check("form", "How we use your details");
+    await page.getByLabel("Email").fill(address());
+    await page.getByRole("form").getByRole("button").click();
+    await expect(success(page)).toBeInViewport({ ratio: 1 });
+    await check("thank you", "Use another address");
+  });
+}
+
+test("axe: the popup, its errors, the thank-you and the open menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/#waitlist");
-  await page.getByRole("form").getByRole("button").click();
-  await expect(page.getByText("Enter your email address.")).toBeVisible();
   const check = async () => (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id);
+  const form = await openPopup(page);
   expect(await check()).toEqual([]);
+  await form.getByRole("button").click();
+  await expect(page.getByText("Enter your email address.")).toBeVisible();
+  expect(await check()).toEqual([]);
+  await join(page, address());
+  await expect(success(page)).toBeVisible();
+  expect(await check()).toEqual([]);
+  await page.getByRole("button", { name: "Back to the site" }).click();
   await page.getByRole("button", { name: "Open menu" }).click();
   expect(await check()).toEqual([]);
 });
@@ -194,7 +237,12 @@ test.describe("without JavaScript", () => {
     const note = page.locator("#waitlist noscript p");
     await note.scrollIntoViewIfNeeded();
     await expect(note).toBeVisible();
-    await expect(page.getByRole("form")).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    // The buttons still lead somewhere: to that note.
+    await page.goto("/");
+    await page.locator("main section").first().getByRole("link", { name: "Join the waitlist" }).click();
+    await expect(page).toHaveURL(/#waitlist$/);
+    await expect(note).toBeInViewport();
     expect(await page.locator("li.step").evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity))).toEqual(["1", "1", "1", "1"]);
   });
 });

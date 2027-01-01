@@ -1,18 +1,17 @@
 import "server-only";
-import { hashToken, keyedHash, looksLikeToken, newToken, readUnsubscribeToken, unsubscribeToken } from "./crypto";
-import { alreadyConfirmedEmail, confirmationEmail, welcomeEmail, type Email } from "./email";
+import { keyedHash, readUnsubscribeToken, unsubscribeToken } from "./crypto";
+import { alreadyJoinedEmail, welcomeEmail, type Email } from "./email";
 import { consentVersion, type Role, type SignupResult } from "./options";
 import { emailProblem, signupSchema } from "./schema";
 
-export interface BeginInput {
+export interface JoinInput {
   email: string;
   role: Role | null;
-  tokenHash: string;
   consentVersion: string;
   emailKey: string;
   ipKey: string;
 }
-export type BeginOutcome = { outcome: "limited" } | { outcome: "pending" | "already_confirmed"; id: string };
+export type JoinOutcome = { outcome: "limited" } | { outcome: "joined" | "already_joined"; id: string };
 
 export interface Member {
   id: string;
@@ -23,9 +22,9 @@ export type Step = "welcome" | "newsletter";
 /** The outside world. Every method throws if it did not clearly succeed. */
 export interface WaitlistServices {
   secret: string;
-  passesSpamCheck(token: string, ip: string | null): Promise<boolean>;
-  begin(input: BeginInput): Promise<BeginOutcome>;
-  confirm(tokenHash: string): Promise<Member | null>;
+  /** Cloudflare Turnstile, or null while its keys are not set. */
+  passesSpamCheck: ((token: string, ip: string | null) => Promise<boolean>) | null;
+  join(input: JoinInput): Promise<JoinOutcome>;
   find(id: string): Promise<{ email: string; onNewsletter: boolean } | null>;
   unfinished(limit: number): Promise<(Member & { welcomed: boolean; onNewsletter: boolean })[]>;
   mark(id: string, step: Step): Promise<void>;
@@ -44,9 +43,14 @@ function logFailure(step: string, error: unknown) {
   console.error(`Waitlist: ${step} failed (${error instanceof Error ? error.name : "unknown error"})`);
 }
 
+/** Runs work after the visitor has their answer. */
+type Later = (work: () => Promise<unknown>) => void;
+
+/** Whoever this saves is on the list at once. The emails follow by themselves. */
 export async function signUp(
-  input: { email: unknown; role: unknown; spamToken: unknown; ip: string | null },
+  input: { email: unknown; role: unknown; trap: unknown; spamToken: unknown; ip: string | null },
   services: WaitlistServices,
+  later: Later,
 ): Promise<SignupResult> {
   const fields = { email: input.email, role: input.role ?? "" };
   const parsed = signupSchema.safeParse(fields);
@@ -54,25 +58,24 @@ export async function signUp(
     return { status: "invalid", message: emailProblem(fields) ?? "Check the form and try again." };
   }
   const { email, role } = parsed.data;
-  const { secret } = services;
+  const { secret, passesSpamCheck } = services;
 
-  try {
-    const token = typeof input.spamToken === "string" ? input.spamToken : "";
-    if (!token || !(await services.passesSpamCheck(token, input.ip))) {
-      return { status: "error", reason: "spam_check" };
+  if (input.trap) return { status: "error", reason: "spam_check" };
+  if (passesSpamCheck) {
+    try {
+      const token = typeof input.spamToken === "string" ? input.spamToken : "";
+      if (!token || !(await passesSpamCheck(token, input.ip))) return { status: "error", reason: "spam_check" };
+    } catch (error) {
+      logFailure("spam check", error);
+      return { status: "error", reason: "server" };
     }
-  } catch (error) {
-    logFailure("spam check", error);
-    return { status: "error", reason: "server" };
   }
 
-  const token = newToken();
-  let begun: BeginOutcome;
+  let saved: JoinOutcome;
   try {
-    begun = await services.begin({
+    saved = await services.join({
       email,
       role,
-      tokenHash: hashToken(token),
       consentVersion,
       emailKey: keyedHash(secret, "email", email),
       ipKey: keyedHash(secret, "ip", input.ip ?? "unknown"),
@@ -81,24 +84,22 @@ export async function signUp(
     logFailure("saving", error);
     return { status: "error", reason: "server" };
   }
-  if (begun.outcome === "limited") return { status: "limited" };
+  if (saved.outcome === "limited") return { status: "limited" };
 
-  try {
-    const leave = unsubscribeToken(secret, begun.id);
-    await services.send(
-      email,
-      begun.outcome === "pending" ? confirmationEmail(token, leave) : alreadyConfirmedEmail(leave),
-    );
-  } catch (error) {
-    logFailure("sending email", error);
-    return { status: "error", reason: "server" };
-  }
+  const { id, outcome } = saved;
+  later(() => (outcome === "joined" ? finish({ id, email }, services) : remind({ id, email }, services)));
   return { status: "success" };
 }
 
-export type LinkResult = "idle" | "done" | "bad_link" | "error";
+async function remind({ id, email }: Member, services: WaitlistServices) {
+  try {
+    await services.send(email, alreadyJoinedEmail(unsubscribeToken(services.secret, id)));
+  } catch (error) {
+    logFailure("reminder", error);
+  }
+}
 
-/** The "place booked" email and the newsletter list. What fails is tried again by the daily job. */
+/** The thank-you email and the newsletter list. What fails is tried again by the daily job. */
 export async function finish({ id, email }: Member, services: WaitlistServices, steps: Step[] = ["welcome", "newsletter"]) {
   let complete = true;
   for (const step of steps) {
@@ -122,7 +123,7 @@ export async function finishLeftovers(services: WaitlistServices): Promise<boole
   let complete = true;
   try {
     await services.cleanUp();
-    for (const { welcomed, onNewsletter, ...member } of await services.unfinished(50)) {
+    for (const { welcomed, onNewsletter, ...member } of await services.unfinished(100)) {
       const steps: Step[] = [...(welcomed ? [] : ["welcome" as const]), ...(onNewsletter ? [] : ["newsletter" as const])];
       if (!(await finish(member, services, steps))) complete = false;
     }
@@ -133,23 +134,7 @@ export async function finishLeftovers(services: WaitlistServices): Promise<boole
   return complete;
 }
 
-/** `later` runs the emails after the visitor has their answer. */
-export async function confirmPlace(
-  token: unknown,
-  services: WaitlistServices,
-  later: (work: () => Promise<unknown>) => void,
-): Promise<LinkResult> {
-  if (!looksLikeToken(token)) return "bad_link";
-  try {
-    const member = await services.confirm(hashToken(token));
-    if (!member) return "bad_link";
-    later(() => finish(member, services));
-    return "done";
-  } catch (error) {
-    logFailure("confirming", error);
-    return "error";
-  }
-}
+export type LinkResult = "idle" | "done" | "bad_link" | "error";
 
 /** Already removed counts as done, so pressing twice is never an error. */
 export async function leaveList(token: unknown, services: WaitlistServices): Promise<LinkResult> {

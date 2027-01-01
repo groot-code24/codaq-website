@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { keepFocusInside } from "@/lib/keep-focus-inside";
 import { Wordmark } from "./wordmark";
 
 const links = [
@@ -50,21 +51,6 @@ export function Navbar({ overHero = false }: { overHero?: boolean }) {
     setOpen(true);
   };
 
-  // A modal dialog makes the page inert; this also keeps Tab from leaving for the browser bar.
-  const keepFocusInside = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("a, button")];
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
-    }
-  };
-
   return (
     <>
       <div ref={sentinel} aria-hidden="true" className="absolute top-0 h-20 w-px" />
@@ -97,6 +83,8 @@ export function Navbar({ overHero = false }: { overHero?: boolean }) {
           <div className="flex items-center gap-2 md:flex-1 md:justify-end">
             <Link
               href="/#waitlist"
+              data-join
+              aria-haspopup="dialog"
               prefetch={false}
               className={`btn min-h-11 px-4 py-2 text-base ${bar ? "bg-blue text-cream hover:bg-deep-blue" : "bg-deep-blue text-cream"}`}
             >
@@ -157,6 +145,8 @@ export function Navbar({ overHero = false }: { overHero?: boolean }) {
           <div className="shell">
             <Link
               href="/#waitlist"
+              data-join
+              aria-haspopup="dialog"
               prefetch={false}
               onClick={() => menu.current?.close()}
               className="btn w-full bg-cream text-navy"

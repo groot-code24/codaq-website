@@ -23,7 +23,7 @@ export function Hero() {
           starting with dogs.
         </p>
         <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row md:mt-8 short:mt-4">
-          <a href="#waitlist" className="btn bg-cream text-navy">
+          <a href="#waitlist" data-join aria-haspopup="dialog" className="btn bg-cream text-navy">
             Join the waitlist
           </a>
           <a href="#film" className="btn bg-deep-blue text-cream">

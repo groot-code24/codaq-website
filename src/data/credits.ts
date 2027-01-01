@@ -45,8 +45,8 @@ export const clipCredits: readonly Credit[] = [
     source: `${commons}Pahrump,_Nevada_-_Dog_behind_fence_says_Bark_Bark_Bark_Bark.webm`,
     licence: "CC BY 4.0",
     licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
-    usedFor: "The dog behind a fence in the film.",
-    changes: "Cut, cropped, colour graded, resized and compressed.",
+    usedFor: "The dog behind a fence in the film, and the bark of the puppy in the waitlist popup.",
+    changes: "Cut, cropped, colour graded, resized and compressed. For the puppy: three barks cut out, pitch raised.",
   },
   {
     title: "A Happy Dog on a Papuan Beach",

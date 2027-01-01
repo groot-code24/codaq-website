@@ -1,18 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hashToken, unsubscribeToken } from "@/lib/waitlist/crypto";
+import { unsubscribeToken } from "@/lib/waitlist/crypto";
 import type { Email } from "@/lib/waitlist/email";
-import { confirmPlace, finishLeftovers, leaveList, signUp, type WaitlistServices } from "@/lib/waitlist/service";
+import { finishLeftovers, leaveList, signUp, type WaitlistServices } from "@/lib/waitlist/service";
 
 const id = "0b9f2f5e-6a53-4d0e-9d0b-3a1f8f9a7c11";
 const secret = "s".repeat(32);
-const input = { email: "Ana@Example.com", role: "owner", spamToken: "ok", ip: "203.0.113.7" };
+const input = { email: "Ana@Example.com", role: "owner", trap: "", spamToken: "ok", ip: "203.0.113.7" };
 
 function services<T extends Partial<WaitlistServices>>(overrides: T = {} as T) {
   return {
     secret,
     passesSpamCheck: vi.fn(async () => true),
-    begin: vi.fn<WaitlistServices["begin"]>(async () => ({ outcome: "pending", id })),
-    confirm: vi.fn<WaitlistServices["confirm"]>(async () => ({ id, email: "ana@example.com" })),
+    join: vi.fn<WaitlistServices["join"]>(async () => ({ outcome: "joined", id })),
     find: vi.fn<WaitlistServices["find"]>(async () => ({ email: "ana@example.com", onNewsletter: true })),
     unfinished: vi.fn<WaitlistServices["unfinished"]>(async () => []),
     mark: vi.fn<WaitlistServices["mark"]>(async () => undefined),
@@ -37,77 +36,72 @@ const fails = async () => {
   throw new Error("could not write ana@example.com");
 };
 
+let work: Promise<unknown> | undefined;
+const later = (run: () => Promise<unknown>) => void (work = run());
+beforeEach(() => void (work = undefined));
+
 describe("signing up", () => {
-  it("saves the lower-cased address, hashes everything else, and emails the raw token", async () => {
+  it("saves the lower-cased address and hashes the IP, then sends the thank-you email and joins the newsletter list", async () => {
     const s = services();
-    expect(await signUp(input, s)).toEqual({ status: "success" });
-    const saved = s.begin.mock.calls[0]![0];
+    expect(await signUp(input, s, later)).toEqual({ status: "success" });
+    await work;
+    const saved = s.join.mock.calls[0]![0];
     expect(saved).toMatchObject({ email: "ana@example.com", role: "owner" });
     expect(saved.ipKey).not.toContain("203");
-    const [to, email] = s.send.mock.calls[0]! as [string, Email];
-    expect(to).toBe("ana@example.com");
-    const token = /confirm\?token=([\w-]+)/.exec(email.text)![1]!;
-    expect(saved.tokenHash).toBe(hashToken(token));
-    expect(email.html).toContain(`token=${token}`);
-    expect(email.html).toContain(`/unsubscribe?token=${unsubscribeToken(secret, id)}`);
-  });
-
-  it("answers the same for a confirmed address, but sends no confirmation link", async () => {
-    const s = services({ begin: async () => ({ outcome: "already_confirmed", id }) });
-    expect(await signUp(input, s)).toEqual({ status: "success" });
-    const [, email] = s.send.mock.calls[0]! as [string, Email];
-    expect(email.text).not.toContain("/confirm");
-    expect(email.text).toContain("/unsubscribe?token=");
-  });
-
-  it("stops before anything is saved when the address or spam check is bad", async () => {
-    const s = services({ passesSpamCheck: vi.fn(async () => false) });
-    expect((await signUp({ ...input, email: "no" }, s)).status).toBe("invalid");
-    expect(await signUp({ ...input, spamToken: null }, s)).toEqual({ status: "error", reason: "spam_check" });
-    expect(await signUp(input, s)).toEqual({ status: "error", reason: "spam_check" });
-    expect(s.begin).not.toHaveBeenCalled();
-  });
-
-  it("sends nothing when limited", async () => {
-    const s = services({ begin: async () => ({ outcome: "limited" }) });
-    expect(await signUp(input, s)).toEqual({ status: "limited" });
-    expect(s.send).not.toHaveBeenCalled();
-  });
-
-  it.each(["passesSpamCheck", "begin", "send"] as const)("never reports success when %s fails", async (step) => {
-    expect(await signUp(input, services({ [step]: fails }))).toEqual({ status: "error", reason: "server" });
-    expect(log).toHaveBeenCalledOnce();
-  });
-});
-
-describe("links", () => {
-  const token = "a".repeat(43);
-  let work: Promise<unknown> | undefined;
-  const later = (run: () => Promise<unknown>) => void (work = run());
-
-  it("confirm reports done, a dead link, and a failure", async () => {
-    expect(await confirmPlace(token, services(), later)).toBe("done");
-    expect(await confirmPlace(token, services({ confirm: async () => null }), later)).toBe("bad_link");
-    expect(await confirmPlace("nonsense", services({ confirm: fails }), later)).toBe("bad_link");
-    expect(await confirmPlace(token, services({ confirm: fails }), later)).toBe("error");
-  });
-  it("confirming sends the booking email and joins the newsletter list, once each", async () => {
-    const s = services();
-    await confirmPlace(token, s, later);
-    await work;
-    const [to, email, onceKey] = s.send.mock.calls[0]!;
+    const [to, email, onceKey] = s.send.mock.calls[0]! as [string, Email, string];
     expect([to, onceKey]).toEqual(["ana@example.com", `welcome/${id}`]);
-    expect(email.subject).toBe("Your place in the CODAQ presale is booked");
+    expect(email.subject).toBe("Thanks for joining the CODAQ family");
     expect(email.html).toContain(`/unsubscribe?token=${unsubscribeToken(secret, id)}`);
+    expect(email.html).toContain("/thank-you-puppy.png");
     expect(s.subscribe).toHaveBeenCalledWith("ana@example.com");
     expect(s.mark.mock.calls).toEqual([[id, "welcome"], [id, "newsletter"]]);
   });
-  it("still confirms when those fail, and leaves them open for the daily job", async () => {
+
+  it("is a success once saved: an email that fails is left open for the daily job", async () => {
     const s = services({ send: vi.fn(fails) });
-    expect(await confirmPlace(token, s, later)).toBe("done");
+    expect(await signUp(input, s, later)).toEqual({ status: "success" });
     await work;
     expect(s.mark.mock.calls).toEqual([[id, "newsletter"]]);
   });
+
+  it("answers the same for an address already on the list, and only reminds it", async () => {
+    const s = services({ join: async () => ({ outcome: "already_joined", id }) });
+    expect(await signUp(input, s, later)).toEqual({ status: "success" });
+    await work;
+    expect((s.send.mock.calls[0]![1]).subject).toBe("You’re already in the CODAQ family");
+    expect(s.subscribe).not.toHaveBeenCalled();
+    expect(s.mark).not.toHaveBeenCalled();
+  });
+
+  it("stops before anything is saved when the address, trap field or spam check is bad", async () => {
+    const s = services({ passesSpamCheck: vi.fn(async () => false) });
+    const refused = { status: "error", reason: "spam_check" };
+    expect((await signUp({ ...input, email: "no" }, s, later)).status).toBe("invalid");
+    expect(await signUp({ ...input, trap: "https://spam.example" }, services({ join: s.join }), later)).toEqual(refused);
+    expect(await signUp({ ...input, spamToken: null }, s, later)).toEqual(refused);
+    expect(await signUp(input, s, later)).toEqual(refused);
+    expect(s.join).not.toHaveBeenCalled();
+    expect(work).toBeUndefined();
+  });
+
+  it("works without Turnstile", async () => {
+    expect(await signUp({ ...input, spamToken: null }, services({ passesSpamCheck: null }), later)).toEqual({ status: "success" });
+  });
+
+  it("sends nothing when limited", async () => {
+    const s = services({ join: async () => ({ outcome: "limited" }) });
+    expect(await signUp(input, s, later)).toEqual({ status: "limited" });
+    expect(work).toBeUndefined();
+  });
+
+  it.each(["passesSpamCheck", "join"] as const)("never reports success when %s fails", async (step) => {
+    expect(await signUp(input, services({ [step]: fails }), later)).toEqual({ status: "error", reason: "server" });
+    expect(log).toHaveBeenCalledOnce();
+    expect(work).toBeUndefined();
+  });
+});
+
+describe("afterwards", () => {
   it("the daily job cleans up and repeats only what is open", async () => {
     const left = { id, email: "ana@example.com", welcomed: true, onNewsletter: false };
     const s = services({ unfinished: async () => [left] });

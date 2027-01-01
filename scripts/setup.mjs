@@ -36,7 +36,16 @@ if (!env.DATABASE_URL) {
     } catch {
       throw new Error("the value is not a Postgres address. It should start with postgresql://");
     }
-    const ran = await migrate(sql);
+    // A sleeping database or a short network gap must not stop a deployment. Migrating twice is safe.
+    let ran;
+    for (let tries = 1; !ran; tries++) {
+      try {
+        ran = await migrate(sql);
+      } catch (error) {
+        if (tries === 4 || !/fetch failed/.test(String(error?.message))) throw error;
+        await new Promise((resolve) => setTimeout(resolve, tries * 1500));
+      }
+    }
     ok(`Neon database: ${ran.length ? `ran ${ran.join(", ")}` : "tables are up to date"}`);
   } catch (error) {
     fix(`DATABASE_URL: ${String(error?.message ?? error).replaceAll(env.DATABASE_URL, "[hidden]")}`);
@@ -68,7 +77,7 @@ async function checkSecrets() {
         headers: { authorization: `Bearer ${env.RESEND_API_KEY}` },
       });
       const domain = body.data?.find((d) => d.name === sendingDomain);
-      if (body.name === "restricted_api_key") fix("RESEND_API_KEY can only send. The newsletter list needs a key with Full access.");
+      if (body.name === "restricted_api_key") fix("RESEND_API_KEY can only send. Thank-you emails go out, but nobody is added to the newsletter list. Create a key with Full access.");
       else if (status !== 200) fix(`RESEND_API_KEY was refused (${status}).`);
       else if (!domain) fix(`Resend does not know ${sendingDomain} yet. Resend > Domains > Add domain.`);
       else if (domain.status !== "verified") fix(`${sendingDomain} is "${domain.status}" in Resend. Add its DNS records and wait for "verified".`);
@@ -79,6 +88,10 @@ async function checkSecrets() {
   }
 
   // Turnstile. A made-up visitor token is refused either way, but a wrong secret is named.
+  if (!env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !env.TURNSTILE_SECRET_KEY) {
+    console.log("note  The Turnstile keys are empty. Sign-up works, with less protection against fake sign-ups.");
+    return;
+  }
   if (!env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) fix("NEXT_PUBLIC_TURNSTILE_SITE_KEY is empty. Cloudflare > Turnstile > your widget.");
   else ok("NEXT_PUBLIC_TURNSTILE_SITE_KEY is filled in (only a real sign-up can prove it)");
   if (!env.TURNSTILE_SECRET_KEY) fix("TURNSTILE_SECRET_KEY is empty. Cloudflare > Turnstile > your widget.");

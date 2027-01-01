@@ -3,8 +3,8 @@
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { readEnv } from "./env";
-import type { SignupResult } from "./options";
-import { confirmPlace, leaveList, signUp, type LinkResult } from "./service";
+import { trapField, type SignupResult } from "./options";
+import { leaveList, signUp, type LinkResult } from "./service";
 import { connect } from "./services";
 
 /** Vercel sets these headers itself, so a visitor cannot fake them there. */
@@ -22,16 +22,13 @@ export async function joinWaitlist(form: FormData): Promise<SignupResult> {
     {
       email: form.get("email"),
       role: form.get("role"),
+      trap: form.get(trapField),
       spamToken: form.get("spam-token"),
       ip: await visitorIp(),
     },
     connect(env),
+    after,
   );
-}
-
-export async function pressConfirm(_: LinkResult, form: FormData): Promise<LinkResult> {
-  const env = readEnv();
-  return env ? confirmPlace(form.get("token"), connect(env), after) : "error";
 }
 
 export async function pressUnsubscribe(_: LinkResult, form: FormData): Promise<LinkResult> {

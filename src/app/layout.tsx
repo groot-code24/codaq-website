@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk, Space_Mono } from "next/font/google";
 import type { ReactNode } from "react";
+import { JoinPopup } from "@/components/join-popup";
 import { site, siteDescription, siteTitle } from "@/config/site";
 import "./globals.css";
 
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         {children}
+        <JoinPopup />
       </body>
     </html>
   );

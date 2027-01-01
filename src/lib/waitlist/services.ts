@@ -16,13 +16,12 @@ class ServiceError extends Error {
   }
 }
 
-const beginRows = z.array(
+const joinRows = z.array(
   z.union([
     z.object({ outcome: z.literal("limited"), entry_id: z.null() }),
-    z.object({ outcome: z.enum(["pending", "already_confirmed"]), entry_id: z.string() }),
+    z.object({ outcome: z.enum(["joined", "already_joined"]), entry_id: z.string() }),
   ]),
 );
-const confirmRows = z.array(z.object({ entry_id: z.string(), entry_email: z.string() }));
 const findRows = z.array(z.object({ entry_email: z.string(), on_newsletter: z.boolean() }));
 const unfinishedRows = z.array(
   z.object({ entry_id: z.string(), entry_email: z.string(), welcomed: z.boolean(), on_newsletter: z.boolean() }),
@@ -46,6 +45,7 @@ async function answer<T>(what: string, asked: Promise<{ data: T | null; error: {
 /** Neon, Resend and Cloudflare Turnstile. */
 export function connect(env: WaitlistEnv): WaitlistServices {
   const resend = new Resend(env.RESEND_API_KEY);
+  const turnstileSecret = env.TURNSTILE_SECRET_KEY;
   let sql: NeonQueryFunction<false, false> | undefined;
 
   const call = async (text: string, values: unknown[] = []): Promise<unknown> => {
@@ -73,36 +73,32 @@ export function connect(env: WaitlistEnv): WaitlistServices {
   return {
     secret: env.WAITLIST_SECRET,
 
-    async passesSpamCheck(token, ip) {
-      const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token, ...(ip ? { remoteip: ip } : {}) }),
-        signal: AbortSignal.timeout(timeoutMs),
-        cache: "no-store",
-      });
-      if (response.status >= 500) throw new ServiceError(`turnstile ${response.status}`);
-      const body: unknown = await response.json();
-      return z.object({ success: z.boolean() }).parse(body).success;
-    },
+    passesSpamCheck: turnstileSecret
+      ? async (token, ip) => {
+          const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ secret: turnstileSecret, response: token, ...(ip ? { remoteip: ip } : {}) }),
+            signal: AbortSignal.timeout(timeoutMs),
+            cache: "no-store",
+          });
+          if (response.status >= 500) throw new ServiceError(`turnstile ${response.status}`);
+          const body: unknown = await response.json();
+          return z.object({ success: z.boolean() }).parse(body).success;
+        }
+      : null,
 
-    async begin(input) {
-      const data = await call("select * from public.waitlist_begin($1, $2, $3, $4, $5, $6)", [
+    async join(input) {
+      const data = await call("select * from public.waitlist_join($1, $2, $3, $4, $5)", [
         input.email,
         input.role,
-        input.tokenHash,
         input.consentVersion,
         input.emailKey,
         input.ipKey,
       ]);
-      const row = beginRows.parse(data)[0];
+      const row = joinRows.parse(data)[0];
       if (!row) throw new ServiceError("database returned nothing");
       return row.outcome === "limited" ? { outcome: "limited" } : { outcome: row.outcome, id: row.entry_id };
-    },
-
-    async confirm(tokenHash) {
-      const row = confirmRows.parse(await call("select * from public.waitlist_confirm($1)", [tokenHash]))[0];
-      return row ? { id: row.entry_id, email: row.entry_email } : null;
     },
 
     async find(id) {

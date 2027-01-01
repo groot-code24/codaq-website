@@ -63,13 +63,15 @@ test("skip link is the first stop", async ({ page }) => {
 });
 
 for (const id of ["vision", "how-it-works", "prototype", "faq", "waitlist"]) {
-  test(`#${id} lands exactly, by address and by link`, async ({ page }) => {
+  test(`#${id} lands exactly`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     // Under the bar (80px), except the waitlist, whose own curve goes to the top.
     const expected = id === "waitlist" ? 0 : 80;
     const top = () => page.locator(`#${id}`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
     await page.goto(`/#${id}`);
     await expect.poll(async () => Math.abs((await top()) - expected)).toBeLessThanOrEqual(1);
+    // Links to the waitlist open the popup instead: see waitlist.spec.ts.
+    if (id === "waitlist") return;
     await page.goto("about:blank");
     await page.goto("/");
     await page.locator(`a[href$="#${id}"]:visible`).first().click();

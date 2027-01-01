@@ -1,14 +1,11 @@
 import "server-only";
 
-const names = [
-  "DATABASE_URL",
-  "RESEND_API_KEY",
-  "TURNSTILE_SECRET_KEY",
-  "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
-  "WAITLIST_SECRET",
-] as const;
+const names = ["DATABASE_URL", "RESEND_API_KEY", "WAITLIST_SECRET"] as const;
 
-export type WaitlistEnv = Record<(typeof names)[number], string>;
+export type WaitlistEnv = Record<(typeof names)[number], string> & {
+  /** Set only when both Turnstile keys are there: with one of them, nobody could pass the check. */
+  TURNSTILE_SECRET_KEY: string | null;
+};
 
 /** Returns null, and says in the server log which names are missing. Never logs a value. */
 export function readEnv(source: Record<string, string | undefined> = process.env): WaitlistEnv | null {
@@ -20,5 +17,9 @@ export function readEnv(source: Record<string, string | undefined> = process.env
     console.error(`Waitlist is not configured. Missing environment variables: ${missing.join(", ")}`);
     return null;
   }
-  return Object.fromEntries(names.map((name) => [name, source[name]])) as WaitlistEnv;
+  const needed = Object.fromEntries(names.map((name) => [name, source[name]])) as Record<(typeof names)[number], string>;
+  return {
+    ...needed,
+    TURNSTILE_SECRET_KEY: (source.NEXT_PUBLIC_TURNSTILE_SITE_KEY && source.TURNSTILE_SECRET_KEY) || null,
+  };
 }

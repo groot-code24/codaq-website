@@ -3,7 +3,7 @@ import { finishLeftovers } from "@/lib/waitlist/service";
 import { connect } from "@/lib/waitlist/services";
 
 /**
- * Once a day (see vercel.json): deletes what is too old, and repeats welcome emails and newsletter
+ * Once a day (see vercel.json): deletes what is too old, and repeats thank-you emails and newsletter
  * sign-ups that failed. Calling it more often changes nothing. Set CRON_SECRET to let only Vercel in.
  */
 export async function GET(request: Request): Promise<Response> {

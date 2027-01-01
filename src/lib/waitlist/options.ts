@@ -17,6 +17,9 @@ export const consentText =
 /** The list in Resend that newsletters and offers go to. Renaming it here starts a new, empty list. */
 export const newsletterSegment = "CODAQ waitlist";
 
+/** A hidden field in the form. Only programs fill it in. */
+export const trapField = "website";
+
 export type SignupResult =
   | { status: "success" }
   | { status: "invalid"; message: string }

@@ -33,7 +33,7 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
 ];
 
-// These two addresses carry a private token, so they are never indexed, cached or sent on.
+// This address carries a private token, so it is never indexed or sent on.
 const privatePage = [
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
@@ -50,7 +50,6 @@ export default function config(phase: string): NextConfig {
     async headers() {
       return [
         { source: "/:path*", headers: securityHeaders },
-        { source: "/confirm", headers: privatePage },
         { source: "/unsubscribe", headers: privatePage },
         {
           source: "/clips/:path*",
