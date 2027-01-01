@@ -39,7 +39,7 @@ Keep click and open tracking off for the domain in Resend: click tracking rewrit
 ## Put it online (Vercel)
 
 1. Import the repository.
-2. Add the same five names under Settings > Environment Variables, for Production. If you add Neon under Storage instead, Vercel fills in `DATABASE_URL` by itself.
+2. Your `.env` stays on your computer, so Vercel needs the values too: Settings > Environment Variables, tick Production, and paste the filled-in lines of `.env` into the first Key field. At least `DATABASE_URL`, `RESEND_API_KEY` and `WAITLIST_SECRET`. They only count from the next deployment on. If you add Neon under Storage instead, Vercel fills in `DATABASE_URL` by itself.
 3. Deploy. Every deployment makes missing tables first. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is read while building, so deploy again after changing it.
 4. Sign up with your own address, check that the thank-you email arrives, then unsubscribe.
 

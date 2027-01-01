@@ -24,4 +24,4 @@ export type SignupResult =
   | { status: "success" }
   | { status: "invalid"; message: string }
   | { status: "limited" }
-  | { status: "error"; reason: "not_configured" | "spam_check" | "server" };
+  | { status: "error"; reason: "not_configured" | "spam_check" | "outdated" | "server" };

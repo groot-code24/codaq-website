@@ -209,6 +209,23 @@ test("server error when the database fails: never success, address and role kept
   expect(await record(good)).toBeDefined();
 });
 
+test("a page from before the last deployment asks for a reload, and then works", async ({ page, quietConsole }) => {
+  const email = address();
+  await page.route("/", (route) => {
+    const headers = route.request().headers();
+    return headers["next-action"] ? route.continue({ headers: { ...headers, "next-action": "40".padEnd(42, "e") } }) : route.fallback();
+  });
+  const form = await join(page, email);
+  await expect(form.getByText("updated the site since you opened this page")).toBeVisible();
+  expect(await record(email)).toBeUndefined();
+  quietConsole.length = 0; // the browser reports the refused request itself
+  await page.unroute("/");
+  await form.getByRole("button", { name: "Reload the page" }).click();
+  await expect(form).toHaveCount(0);
+  await join(page, email);
+  await expect(success(page)).toBeVisible();
+});
+
 test("a failed spam check saves nothing", async ({ page }) => {
   await stubTurnstile(page, "robot");
   const email = address();

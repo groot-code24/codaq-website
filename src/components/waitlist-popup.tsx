@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_isUnrecognizedActionError as isOutdatedPage } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { bark, prepareBark } from "@/lib/bark";
 import { keepFocusInside } from "@/lib/keep-focus-inside";
@@ -21,6 +22,7 @@ const problems = {
   limited: "That’s a lot of tries. Please wait an hour, then try again.",
   not_configured: "Sign-up isn’t switched on yet, so nothing was saved. Please come back soon.",
   spam_check: "We couldn’t check that you’re a person. Turn off any script blocker for this page, then try again.",
+  outdated: "We’ve updated the site since you opened this page, so nothing was saved. Reload the page, then join again.",
   server: "Something went wrong on our side, so you’re not on the list yet. Please try again.",
 } as const;
 
@@ -142,8 +144,9 @@ export function WaitlistPopup({ opened, onJoined }: WaitlistPopupProps) {
     let next: SignupResult;
     try {
       next = await joinWaitlist(data);
-    } catch {
-      next = { status: "error", reason: "server" };
+    } catch (error) {
+      // A page left open during a new deployment can never submit again: only a reload helps.
+      next = { status: "error", reason: isOutdatedPage(error) ? "outdated" : "server" };
     }
     // Each token works once.
     spamToken.current = null;
@@ -329,6 +332,11 @@ export function WaitlistPopup({ opened, onJoined }: WaitlistPopupProps) {
               </p>
               <div role="alert">
                 {formError && <p className="mt-4 rounded-button bg-navy px-4 py-3 font-semibold text-cream">{formError}</p>}
+                {result?.status === "error" && result.reason === "outdated" && (
+                  <button type="button" onClick={() => location.reload()} className="btn mt-3 w-full bg-navy text-cream">
+                    Reload the page
+                  </button>
+                )}
               </div>
               <p className="mt-4 text-base leading-snug">
                 {consentText}{" "}
