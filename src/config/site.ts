@@ -3,12 +3,12 @@
  * Nothing here is secret. Secrets go in environment variables (see .env.example).
  */
 const owner = {
-  /** The live address, with https:// and no slash at the end. */
-  domain: "https://codaq.online",
+  /** The live address, with https:// and no slash at the end. codaq.space redirects to www. */
+  domain: "https://www.codaq.space",
   /** Where visitors can write to you. Shown on the site and used as reply-to. */
-  contactEmail: "contact@codaq.online",
+  contactEmail: "contact@codaq.space",
   /** The address emails are sent from. Its domain must be verified in Resend. */
-  senderAddress: "contact@codaq.online",
+  senderAddress: "contact@codaq.space",
   /** The person or company responsible for the data. Shown on the privacy page. */
   legalName: "CODAQ",
 };

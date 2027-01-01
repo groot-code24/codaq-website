@@ -6,7 +6,7 @@ interface TurnstileApi {
     options: {
       sitekey: string;
       appearance: "interaction-only";
-      size: "flexible";
+      size: "flexible" | "compact";
       theme: "light";
       callback: (token: string) => void;
       "expired-callback": () => void;

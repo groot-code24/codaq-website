@@ -11,6 +11,8 @@ const loadSchema = () => import("@/lib/waitlist/schema");
 
 const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 const spamCheckWaitMs = 12_000;
+/** Cloudflare's full-width check is never narrower than this, so smaller phones get the compact one. */
+const flexibleMinWidth = 300;
 
 const problems = {
   limited: "That’s a lot of tries. Please wait an hour, then try again.",
@@ -37,7 +39,7 @@ export function WaitlistForm({ contactEmail }: { contactEmail: string }) {
       widgetId.current = api.render(widget.current, {
         sitekey: siteKey,
         appearance: "interaction-only",
-        size: "flexible",
+        size: widget.current.clientWidth < flexibleMinWidth ? "compact" : "flexible",
         theme: "light",
         callback: (token) => (spamToken.current = token),
         "expired-callback": () => (spamToken.current = null),

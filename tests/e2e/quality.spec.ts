@@ -3,7 +3,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const sizes = [
-  [320, 568], [360, 640], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [844, 390],
+  [280, 653], [320, 568], [360, 640], [390, 844], [430, 932], [600, 960], [768, 1024], [820, 1180], [1024, 768], [1280, 800],
+  [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [667, 375], [844, 390],
 ] as const;
 const pages = ["/", "/privacy", "/credits", "/confirm?token=x", "/unsubscribe?token=x"] as const;
 
@@ -70,6 +71,28 @@ for (const [width, height] of sizes) {
       }).map((el) => el.textContent);
     });
     expect(covered).toEqual([]);
+  });
+}
+
+// When Cloudflare wants a click, its box shows: at least 300px wide when flexible, 150px when compact.
+for (const width of [280, 320, 360, 390, 768, 1440]) {
+  test(`the spam check box fits inside the form at ${width}px`, async ({ page }) => {
+    await page.route("https://challenges.cloudflare.com/**", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `window.turnstile = { render: (el, o) => {
+          const box = document.createElement("div");
+          box.id = "spam-box";
+          box.style.cssText = o.size === "compact" ? "width:150px;height:140px" : "width:100%;min-width:300px;height:65px";
+          el.append(box); return "w1"; }, reset: () => {}, remove: () => {} };`,
+      }),
+    );
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/#waitlist");
+    const box = (await page.locator("#spam-box").boundingBox())!;
+    const form = (await page.getByRole("form", { name: "Join the waitlist" }).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(form.x - 0.5);
+    expect(box.x + box.width).toBeLessThanOrEqual(form.x + form.width + 0.5);
   });
 }
 

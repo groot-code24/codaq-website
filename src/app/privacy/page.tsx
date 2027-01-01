@@ -5,7 +5,7 @@ import { site } from "@/config/site";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "What the CODAQ waitlist saves, why, who handles it, and how to have it deleted.",
+  description: "What the CODAQ waitlist saves, why, and how to have it deleted.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -52,13 +52,6 @@ export default function PrivacyPage() {
         <p>
           To send you updates about CODAQ, because you asked for them and confirmed it. We do not sell your details or
           use them for anything else.
-        </p>
-      </Part>
-      <Part title="Who handles it for us">
-        <p>
-          Vercel hosts this website. Supabase stores the waitlist. Resend sends our emails. Cloudflare Turnstile checks
-          that the form is used by a person; for that it receives your IP address and technical details about your
-          browser. These companies may handle data outside your country.
         </p>
       </Part>
       <Part title="How long">
